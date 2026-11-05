@@ -26,3 +26,6 @@ Thumbs.db
 # 本机 agent 记忆 / 调试产物，不入库
 .workbuddy/
 *.hprof
+
+# 本地打包产物
+dist/
