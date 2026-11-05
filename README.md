@@ -16,7 +16,7 @@
 
 ## 下载安装
 
-从 [Releases](https://github.com/ArielRan/NetSpeedMonitor/releases/latest) 下载 APK 安装。
+从 [Releases](https://github.com/ArielRan/NetSpeedMonitor/releases) 下载 APK 安装；也可以按下方"构建"一节自行编译。
 
 | 系统要求 | 说明 |
 |---|---|
