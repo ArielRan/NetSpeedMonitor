@@ -1,0 +1,9 @@
+# 默认按文本处理，仓库内统一 LF；Windows 检出时按需转换
+* text=auto
+
+# gradlew 必须在 Linux/macOS 上保持 LF，否则报 "bad interpreter"
+gradlew        text eol=lf
+gradlew.bat    text eol=crlf
+
+*.png binary
+*.jar binary

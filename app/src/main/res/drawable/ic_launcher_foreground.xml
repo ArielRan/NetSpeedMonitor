@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 闪电：外接框 x 39-69 / y 26-82，中心 (54,54)，最远点距圆心 < 29，处于 66dp 安全区内 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M59,26 L39,58 L51,58 L47,82 L69,50 L55,50 Z" />
+</vector>
