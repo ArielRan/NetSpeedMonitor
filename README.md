@@ -46,6 +46,9 @@ cd NetSpeedMonitor
 
 APK 输出在 `app/build/outputs/apk/debug/`。
 
+要出正式包（`assembleRelease`）需要签名材料：在项目根目录放 `key.properties`（storeFile / storePassword / keyAlias / keyPassword），
+两者都已加入 `.gitignore`。**没有这个文件时会自动回退 debug 签名**，所以 clone 下来不配签名也能直接构建。
+
 项目刻意不引入 androidx / Compose / 协程：界面用 framework 的 `ListView`，采样循环用 `Handler.postDelayed`，监听用自建 `CopyOnWriteArrayList`。因此没有依赖解析风险，包体也压到了 0.8 MB。
 
 ## 实现要点
