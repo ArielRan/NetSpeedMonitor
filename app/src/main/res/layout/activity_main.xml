@@ -1,8 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="#FFFFFF"
     android:orientation="vertical">
+
+    <!-- 状态栏占位：高度由 WindowInsets 动态设置，避免内容顶到状态栏下面 -->
+    <View
+        android:id="@+id/statusBarSpacer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:background="#185FA5" />
 
     <TextView
         android:id="@+id/tvTotal"
@@ -47,11 +56,24 @@
             android:text="测试流量" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/tvUsage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#FFF4E5"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="8dp"
+        android:text="未授予「使用情况访问」，无法统计各应用网速 → 点此授权"
+        android:textColor="#B25E09"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:paddingHorizontal="12dp"
+        android:paddingTop="4dp"
         android:paddingBottom="4dp">
 
         <TextView
@@ -59,7 +81,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="App 实时网速排行（收 + 发）"
+            android:text="App 速率排行 · 取最近 10 秒（系统约 8 秒刷新）"
             android:textColor="#888888"
             android:textSize="12sp" />
 

@@ -7,6 +7,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
@@ -14,6 +15,9 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.widget.BaseAdapter
 import android.widget.Button
 import android.widget.ImageView
@@ -30,6 +34,8 @@ class MainActivity : Activity() {
     private lateinit var btnOverlay: Button
     private lateinit var btnTest: Button
     private lateinit var listApps: ListView
+    private lateinit var tvUsage: TextView
+    private lateinit var tvEmpty: TextView
     private val adapter = AppAdapter()
 
     private val listener = object : NetRepo.Listener {
@@ -44,13 +50,25 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        applyEdgeToEdge()
         tvTotal = findViewById(R.id.tvTotal)
         btnToggle = findViewById(R.id.btnToggle)
         btnOverlay = findViewById(R.id.btnOverlay)
         btnTest = findViewById(R.id.btnTest)
         listApps = findViewById(R.id.listApps)
+        tvUsage = findViewById(R.id.tvUsage)
+        tvEmpty = findViewById(R.id.tvEmpty)
         listApps.adapter = adapter
-        listApps.emptyView = findViewById(R.id.tvEmpty)
+        listApps.emptyView = tvEmpty
+
+        tvUsage.setOnClickListener {
+            Toast.makeText(this, "在列表里找到「网速监控」，打开授权开关", Toast.LENGTH_LONG).show()
+            try {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            } catch (e: Exception) {
+                Toast.makeText(this, "无法打开设置页：${e.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
 
         // 后台构建 uid -> 应用信息 映射
         Thread { NetRepo.buildUidMap(packageManager) }.start()
@@ -108,6 +126,75 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * 处理状态栏/导航栏占位。
+     * targetSdk 35 在 Android 15 上强制 edge-to-edge，内容会画到状态栏底下（真机上
+     * 「总网速」被状态栏压住就是这么来的）。这里统一主动开启 edge-to-edge，
+     * 再用 insets 给顶部留出状态栏高度、底部留出导航栏高度，各版本表现一致。
+     */
+    private fun applyEdgeToEdge() {
+        val root = findViewById<View>(R.id.root)
+        val spacer = findViewById<View>(R.id.statusBarSpacer)
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            @Suppress("DEPRECATION")
+            window.statusBarColor = Color.TRANSPARENT
+        }
+
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            val top: Int
+            val bottom: Int
+            if (Build.VERSION.SDK_INT >= 30) {
+                val bars = insets.getInsets(
+                    WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
+                )
+                top = bars.top
+                bottom = bars.bottom
+            } else {
+                @Suppress("DEPRECATION")
+                top = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                bottom = insets.systemWindowInsetBottom
+            }
+            // 必须新建 LayoutParams 才能触发布局：原地改同一个对象再赋回去不会 requestLayout
+            if (spacer.layoutParams?.height != top) {
+                spacer.layoutParams = android.widget.LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, top
+                )
+            }
+            root.setPadding(0, 0, 0, bottom)
+            insets
+        }
+
+        // 顶部是深蓝底，状态栏图标需要白色（关掉 light status bar）
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.setSystemBarsAppearance(
+                0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility =
+                window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+        }
+        root.requestApplyInsets()
+    }
+
+    /** 没有「使用情况访问」权限时给出醒目的授权入口 */
+    private fun refreshPermissionState() {
+        val ok = UsageSource.hasAccess(this)
+        tvUsage.visibility = if (ok) View.GONE else View.VISIBLE
+        tvEmpty.text = if (ok) {
+            "当前没有应用在传输数据\n（刚启动监控需约 10 秒累计才会出数据）"
+        } else {
+            "未授予「使用情况访问」权限\n无法统计各应用网速，请点上方黄色提示授权"
+        }
+    }
+
     private fun requestAddTile() {
         if (Build.VERSION.SDK_INT < 33) return
         val sbm = getSystemService(StatusBarManager::class.java) ?: return
@@ -147,6 +234,7 @@ class MainActivity : Activity() {
         NetRepo.addListener(listener)
         btnOverlay.text = if (NetSpeedService.overlayShown) "隐藏悬浮窗" else "显示悬浮窗"
         btnToggle.text = if (NetSpeedService.isRunning) "停止监控" else "启动监控"
+        refreshPermissionState()
     }
 
     override fun onPause() {
@@ -221,7 +309,7 @@ class MainActivity : Activity() {
             item.icon?.let { icon.setImageDrawable(it) } ?: icon.setImageResource(android.R.drawable.sym_def_app_icon)
             label.text = item.label
             detail.text = if (item.uid < 0) {
-                "系统级流量 · 无法按应用拆分"
+                "VPN / 内核等无法归属到应用的流量"
             } else buildString {
                 append("UID ")
                 append(item.uid)
