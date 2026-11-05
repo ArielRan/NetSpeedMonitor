@@ -7,6 +7,11 @@ build/
 # 本机配置（SDK 路径等，clone 后由 IDE/本地生成）
 local.properties
 
+# 签名材料：绝不可入库
+key.properties
+*.keystore
+*.jks
+
 # IDE
 .idea/
 *.iml
