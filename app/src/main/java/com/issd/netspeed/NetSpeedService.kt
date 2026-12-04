@@ -21,7 +21,8 @@ import android.view.WindowManager
 import android.widget.TextView
 
 /**
- * 前台服务：每秒采样总网速（TrafficStats），每 2 秒采样各 UID 累计流量
+ * 前台服务：每秒采样总网速（TrafficStats，逐物理网卡累加以排除 VPN 虚拟网卡），
+ * 每 2 秒采样各 UID 累计流量
  * （NetworkStatsManager，需要「使用情况访问」权限），用 10 秒滑动窗口求平均后
  * 发布到 NetRepo（主界面排行）并更新悬浮窗。
  */
@@ -231,7 +232,9 @@ class NetSpeedService : Service(), NetRepo.Listener {
         }
 
         // NetworkStats 的逐 UID 数据比总量晚约 4 秒入库，直接相减会凭空多出「其他」，
-        // 把总量也回退同样延迟，两边的时间窗才对得上
+        // 把总量也回退同样延迟，两边的时间窗才对得上。
+        // VPN 开启时系统 migrateTun 已把应用流量迁回真实 UID（开销留在 VPN 自己名下），
+        // 总量又只统计物理网卡，所以残差此时 ≈ root/kernel 流量 + VPN 封装开销，不会再虚高
         val tLatest = latest.ts - NS_LAG_MS
         val tBase = base.ts - NS_LAG_MS
         val totalAvgRx = (totalAt(tLatest, true) - totalAt(tBase, true)).coerceAtLeast(0L) / span
@@ -445,12 +448,68 @@ class NetSpeedService : Service(), NetRepo.Listener {
 }
 
 /**
- * 整机累计流量（TrafficStats.getTotalRxBytes/getTotalTxBytes）。
- * 注意：TrafficStats 的 **按 UID** 接口从 Android 7 起只对调用者自己有效，
- * 其它 UID 返回 UNSUPPORTED(-1)，因此逐应用统计必须走 UsageSource。
+ * 整机累计流量。注意两个坑：
+ *
+ * 1. TrafficStats 的 **按 UID** 接口从 Android 7 起只对调用者自己有效，
+ *    其它 UID 返回 UNSUPPORTED(-1)，因此逐应用统计必须走 UsageSource。
+ *
+ * 2. getTotalRxBytes/getTotalTxBytes 是「所有接口相加」。开了 VPN 后，
+ *    同一份流量会在 tun0（应用侧）和 wlan0（VPN 封装后）各记一次，
+ *    总速率直接翻倍、「其他」虚高。所以 API 31+ 改为逐接口累加，
+ *    排除 tun/tap 等虚拟网卡，只统计物理网卡；
+ *    Android 12 以下的设备回退 getTotal*（该区间无法完美处理 VPN，但占比极小）。
  */
 object TrafficStatsHelper {
-    fun totalRx(): Long = android.net.TrafficStats.getTotalRxBytes()
-    fun totalTx(): Long = android.net.TrafficStats.getTotalTxBytes()
+
+    /** 视为虚拟/内部、不计入总量的接口名前缀（tun/tap 是 VPN，gre/sit/vti/ip6tnl 等是隧道桩，lo 是环回） */
+    private val VIRTUAL_IFACE = Regex("^(tun|tap|utun|ip6tnl|ip6gre|clat|v4-|lo|dummy|gre|gretap|erspan|sit|vti|ifb|hwsim).*")
+
+    /** 枚举「UP 状态」的接口名。注意：应用进程读不了 /sys/class/net（SELinux），
+     *  必须走 NetworkInterface；失败返回空表，由调用方兜底 */
+    private fun ifaces(): List<String> {
+        return try {
+            val en = java.net.NetworkInterface.getNetworkInterfaces()
+            val out = ArrayList<String>(8)
+            if (en != null) {
+                while (en.hasMoreElements()) {
+                    val ni = en.nextElement()
+                    try {
+                        if (ni.isUp && !VIRTUAL_IFACE.containsMatchIn(ni.name)) out.add(ni.name)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            out
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun totalRx(): Long = sumPhysical(true)
+    fun totalTx(): Long = sumPhysical(false)
+
+    private fun sumPhysical(rx: Boolean): Long {
+        if (Build.VERSION.SDK_INT < 31) {
+            return if (rx) android.net.TrafficStats.getTotalRxBytes()
+            else android.net.TrafficStats.getTotalTxBytes()
+        }
+        var sum = 0L
+        var anyValid = false
+        for (name in ifaces()) {
+            val v = if (rx) android.net.TrafficStats.getRxBytes(name)
+            else android.net.TrafficStats.getTxBytes(name)
+            if (v > 0) {
+                sum += v
+                anyValid = true
+            }
+        }
+        // 枚举失败或系统不认任何接口时退回 getTotal*：宁可在 VPN 下双算，也不能显示 0
+        if (!anyValid) {
+            return if (rx) android.net.TrafficStats.getTotalRxBytes()
+            else android.net.TrafficStats.getTotalTxBytes()
+        }
+        return sum
+    }
+
     fun delta(cur: Long, prev: Long): Long = (cur - prev).coerceAtLeast(0)
 }

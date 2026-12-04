@@ -65,7 +65,7 @@ APK 输出在 `app/build/outputs/apk/debug/`。
 
 | 数据 | 来源 | 说明 |
 |---|---|---|
-| 整机实时速率 | `TrafficStats.getTotalRxBytes()` | 1 秒采样，差值 ÷ 间隔，即时可用 |
+| 整机实时速率 | `TrafficStats.getRxBytes(ifaceName)`（API 31+ 逐物理网卡累加） | 1 秒采样，差值 ÷ 间隔，即时可用；排除 tun/tap 等虚拟接口，**开 VPN 不会双算** |
 | 逐应用速率 | `NetworkStatsManager.querySummary()` | 需要「使用情况访问」权限，约 7~8 秒才刷新一次 |
 
 **为什么逐应用不能用 `TrafficStats`**：从 Android 7.0 起，`getUidRxBytes(uid)` **只对调用者自己的 UID 返回值**，其它 UID 一律返回 `UNSUPPORTED(-1)`。这不是"系统应用受限"，是对所有第三方应用一视同仁的隐私限制。官方文档原话：
